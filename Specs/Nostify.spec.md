@@ -46,6 +46,7 @@ The framework-internal constructor (used by `NostifyFactory.Build`) additionally
 | `KafkaProducer` | `IProducer<string, string>` | Kafka producer for event publishing; access throws `NostifyException` when messaging is not configured |
 | `DefaultUserId` | `Guid` | Default user for anonymous operations |
 | `KafkaUrl` | `string` | Kafka connection URL, or an empty string when messaging is not configured |
+| `MaxMessageSize` | `int` | Broker-neutral strict maximum serialized event size in UTF-8 bytes; defaults to `1_000_000` |
 | `eventStoreContainerName` | `string` | Event store container name |
 | `Logger` | `ILogger?` | Optional structured logger for diagnostic output and retry logging. Set via `NostifyFactory.WithLogger()`. Falls back to `Console.WriteLine` when null. |
 | `DefaultRetryOptions` | `RetryOptions` | Default retry configuration applied by retry-enabled default event handlers and bulk command handlers when `allowRetry = true`. Configured via `NostifyFactory.WithCosmos(defaultRetryOptions)`. Defaults to `new RetryOptions()` (3 retries, 1 s exponential backoff, `RetryWhenNotFound = false`). |
@@ -126,7 +127,7 @@ The framework provides parameterless concrete definitions for all stable built-i
 
 ### PublishEventAsync
 
-Persists an event to Cosmos DB and publishes to Kafka:
+Persists an event to Cosmos DB and publishes to Kafka. Publishing serializes each `IEvent` with `JsonConvert.SerializeObject(event)`; `Event.ValidateEventMessageSize` uses that exact convention and counts UTF-8 bytes:
 
 ```csharp
 public async Task PublishEventAsync(Event eventToPublish)

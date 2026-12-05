@@ -7,11 +7,12 @@ These instructions apply to all work in this repository. Nostify is a .NET 10 C#
 ## Required development workflow
 
 1. Inspect the relevant implementation, callers, public contracts, specification, templates, analyzer behavior, and existing tests before designing a change.
-2. Write or update tests first. Run them and confirm that they fail for the expected reason before changing production code.
-3. Implement the smallest change that satisfies the tests while preserving established behavior and compatibility.
-4. Run focused tests during implementation. Then validate in a separate session or independent verification pass, running the complete relevant suite. If separate sessions are unavailable, use separate terminal invocations and distinguish the implementation and final-validation passes.
-5. **MANDATORY CLEANUP:** Before completion, delete every temporary test output directory and generated artifact created during the task, including custom `OutputPath` directories, root-level `TestOutput`/`test-output`, temporary coverage/results directories, local template-install artifacts, and equivalents. Identify each path, delete it after final use, and explicitly verify cleanup succeeded.
-6. Report commands run, test totals, failures, skipped tests, and unrelated/pre-existing warnings. Never claim validation that was not performed.
+2. For complex tasks, create a temporary Markdown plan file before implementation. Make the plan detailed and actionable, and keep it current by checking off work as it completes. Record enough context, decisions, validation steps, and remaining work that another agent can resume safely after an interruption without relying on conversation history. Partition the plan into independently executable workstreams with explicit ownership, status, dependencies, and file/edit boundaries so multiple agents can work concurrently without conflicting edits; update those fields whenever coordination or scope changes.
+3. Write or update tests first. Run them and confirm that they fail for the expected reason before changing production code.
+4. Implement the smallest change that satisfies the tests while preserving established behavior and compatibility.
+5. Run focused tests during implementation. Then validate in a separate session or independent verification pass, running the complete relevant suite. If separate sessions are unavailable, use separate terminal invocations and distinguish the implementation and final-validation passes.
+6. **MANDATORY CLEANUP:** Before completion, delete every temporary test output directory and generated artifact created during the task, including the temporary Markdown plan file for complex tasks, custom `OutputPath` directories, root-level `TestOutput`/`test-output`, temporary coverage/results directories, local template-install artifacts, and equivalents. Identify each path, delete it after final use, and explicitly verify cleanup succeeded, including verifying that the temporary plan file no longer exists.
+7. Report commands run, test totals, failures, skipped tests, and unrelated/pre-existing warnings. Never claim validation that was not performed.
 
 Do not complete a task until focused validation, the relevant full-suite validation, and the cleanup gate have all succeeded. Keep changes scoped; do not reformat or edit unrelated files.
 
@@ -177,4 +178,5 @@ Before reporting completion, verify:
 - Required integration tests were run when infrastructure-dependent behavior changed; otherwise the omission and reason are reported.
 - Release build gates produce no new warnings.
 - `git diff` and `git status` contain only intended changes.
+- For complex tasks, the temporary Markdown plan remained current through validation and coordination, then was deleted and its removal explicitly verified.
 - **BLOCKING:** every temporary output directory and generated artifact created during the task has been deleted and cleanup success verified.

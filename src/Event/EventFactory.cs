@@ -1,5 +1,4 @@
 using System;
-using System.ComponentModel.DataAnnotations;
 
 namespace nostify;
 
@@ -8,10 +7,22 @@ namespace nostify;
 /// </summary>
 public class EventFactory
 {
+    private bool truncateLargePayloadString;
+
     /// <summary>
     /// Gets or sets whether to validate the payload against the aggregate type.
     /// </summary>
     public bool ValidatePayload { get; set; }
+
+    /// <summary>
+    /// Gets or sets whether to validate the complete serialized event message size.
+    /// </summary>
+    public bool ValidateMaxMessageSize { get; set; }
+
+    /// <summary>
+    /// Gets or sets the strict maximum serialized event message size, in UTF-8 bytes.
+    /// </summary>
+    public int MaxMessageSize { get; set; }
 
     /// <summary>
     /// Initializes a new instance of the <see cref="EventFactory"/> class with validation enabled by default.
@@ -19,15 +30,28 @@ public class EventFactory
     public EventFactory()
     {
         ValidatePayload = true;
+        ValidateMaxMessageSize = true;
+        MaxMessageSize = NostifyFactory.DefaultMaxMessageSize;
     }
 
     /// <summary>
-    /// Sets the factory to skip payload validation.
+    /// Sets the factory to skip payload and complete event message-size validation.
     /// </summary>
     /// <returns>The current <see cref="EventFactory"/> instance for method chaining.</returns>
     public EventFactory NoValidate()
     {
         ValidatePayload = false;
+        ValidateMaxMessageSize = false;
+        return this;
+    }
+
+    /// <summary>
+    /// Enables truncation of the largest recursively nested payload string when message-size validation fails.
+    /// </summary>
+    /// <returns>The current <see cref="EventFactory"/> instance for method chaining.</returns>
+    public EventFactory TruncatePayload()
+    {
+        truncateLargePayloadString = true;
         return this;
     }
 
@@ -44,7 +68,7 @@ public class EventFactory
     public IEvent Create<T>(EventType eventType, Guid aggregateRootId, object payload, Guid userId = default, Guid partitionKey = default) where T : class
     {
         var evt = new Event(eventType, aggregateRootId, payload, userId, partitionKey);
-        return ValidatePayload ? evt.ValidatePayload<T>() : evt;
+        return Validate<T>(evt);
     }
 
     /// <summary>
@@ -59,7 +83,7 @@ public class EventFactory
     public IEvent Create<T>(EventType eventType, object payload, Guid userId = default, Guid partitionKey = default) where T : class
     {
         var evt = new Event(eventType, payload, userId, partitionKey);
-        return ValidatePayload ? evt.ValidatePayload<T>() : evt;
+        return Validate<T>(evt);
     }
 
     /// <summary>
@@ -75,41 +99,55 @@ public class EventFactory
     public IEvent Create<T>(EventType eventType, string aggregateRootId, object payload, string userId, string partitionKey) where T : NostifyObject, IAggregate
     {
         var evt = new Event(eventType, aggregateRootId, payload, userId, partitionKey);
-        return ValidatePayload ? evt.ValidatePayload<T>() : evt;
+        return Validate<T>(evt);
     }
 
     /// <summary>
-    /// Creates a new <see cref="Event"/> instance with a null payload and no validation.
-    /// This method does not run payload validation and is typically used for delete operations or events that don't require payload data.
+    /// Creates a new <see cref="Event"/> instance with a null payload and no payload validation.
+    /// Message-size validation remains enabled unless <see cref="ValidateMaxMessageSize"/> is false.
     /// </summary>
     /// <param name="eventType">The event type to persist.</param>
     /// <param name="aggregateRootId">The ID of the root aggregate to perform the command on.</param>
     /// <param name="userId">The ID of the user responsible for the event.</param>
     /// <param name="partitionKey">The ID of the partition that the aggregate to apply the event to is in.</param>
-    /// <returns>A <see cref="Event"/> instance with null payload and no validation.</returns>
-#pragma warning disable CA1822 // Retain the published instance factory API for source compatibility.
+    /// <returns>A <see cref="Event"/> instance with null payload and optional message-size validation.</returns>
     public IEvent CreateNullPayloadEvent(EventType eventType, Guid aggregateRootId, Guid userId = default, Guid partitionKey = default)
     {
         var evt = new Event(eventType, aggregateRootId, new { }, userId, partitionKey);
-        return evt;
+        return ValidateMessageSize(evt);
     }
 
-#pragma warning restore CA1822
-
     /// <summary>
-    /// Creates a new <see cref="Event"/> instance with a null payload and no validation, parsing the aggregateRootId, userId, and partitionKey from string values.
-    /// This method does not run payload validation and is typically used for delete operations or events that don't require payload data.
+    /// Creates a new <see cref="Event"/> instance with a null payload and no payload validation, parsing the aggregateRootId, userId, and partitionKey from string values.
+    /// Message-size validation remains enabled unless <see cref="ValidateMaxMessageSize"/> is false.
     /// </summary>
     /// <param name="eventType">The event type to persist.</param>
     /// <param name="aggregateRootId">The ID of the root aggregate to perform the command on, as a string.</param>
     /// <param name="userId">The ID of the user responsible for the event, as a string.</param>
     /// <param name="partitionKey">The ID of the partition that the aggregate to apply the event to is in, as a string.</param>
-    /// <returns>A <see cref="Event"/> instance with null payload and no validation.</returns>
-#pragma warning disable CA1822 // Retain the published instance factory API for source compatibility.
+    /// <returns>A <see cref="Event"/> instance with null payload and optional message-size validation.</returns>
     public IEvent CreateNullPayloadEvent(EventType eventType, string aggregateRootId, string userId, string partitionKey)
     {
         var evt = new Event(eventType, aggregateRootId, new { }, userId, partitionKey);
-        return evt;
+        return ValidateMessageSize(evt);
     }
 
+    /// <summary>
+    /// Applies enabled payload and message-size validation in their established order.
+    /// </summary>
+    private IEvent Validate<T>(Event evt) where T : class
+    {
+        IEvent validatedEvent = ValidatePayload ? evt.ValidatePayload<T>() : evt;
+        return ValidateMessageSize(validatedEvent);
+    }
+
+    /// <summary>
+    /// Applies complete event message-size validation when enabled.
+    /// </summary>
+    private IEvent ValidateMessageSize(IEvent evt)
+    {
+        return ValidateMaxMessageSize
+            ? evt.ValidateEventMessageSize(MaxMessageSize, truncateLargePayloadString)
+            : evt;
+    }
 }

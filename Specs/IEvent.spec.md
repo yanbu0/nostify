@@ -28,9 +28,10 @@ public interface IEvent
 
 | Method | Signature | Description |
 |--------|-----------|-------------|
-| `HasProperty` | `bool HasProperty(string propertyName)` | Checks if payload contains a property |
+| `PayloadHasProperty` | `bool PayloadHasProperty(string propertyName)` | Checks if payload contains a property |
 | `GetPayload<T>` | `T GetPayload<T>()` | Returns typed payload |
-| `ValidatePayload<A>` | `bool ValidatePayload<A>() where A : IAggregate` | Validates payload against aggregate type |
+| `ValidatePayload<T>` | `IEvent ValidatePayload<T>(bool throwErrorIfExtraProps = true) where T : class` | Validates payload against a model type and returns the same event |
+| `ValidateEventMessageSize` | `IEvent ValidateEventMessageSize(int maxMessageSize, bool truncateLargePayloadString = false)` | Requires the complete serialized event's UTF-8 size to be strictly below the maximum, with optional transactional payload-string truncation |
 
 ## Property Details
 
@@ -133,6 +134,12 @@ if (!@event.ValidatePayload<Order>())
     throw new NostifyValidationException("Invalid payload");
 }
 ```
+
+### ValidateEventMessageSize
+
+The full event is serialized exactly as it is for Kafka publication and measured in UTF-8 bytes. A size equal to the maximum is invalid. Optional truncation recursively considers payload strings largest-first, continues across additional strings when required, preserves Unicode scalar boundaries, and targets more than 1 KiB below the maximum. Failed combined truncation does not replace or mutate the original payload.
+
+This member has a default interface implementation so existing third-party `IEvent` implementers remain source compatible. The compatibility path validates arbitrary implementations without truncation; transactional truncation is available for Nostify `Event` instances.
 
 ## Implementation
 

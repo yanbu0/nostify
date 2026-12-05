@@ -589,6 +589,22 @@ await _nostify.PersistEventAsync(imported);
 
 `PersistEventAsync` is the single-item Cosmos write path. It does not accept retry options; configurable retry remains available on the bulk persistence APIs.
 
+`EventFactory` also validates the complete serialized event message by default. `MaxMessageSize` defaults to `1_000_000` UTF-8 bytes, matching librdkafka's documented `message.max.bytes` default, and the event must be strictly smaller than that value. Configure a custom Kafka maximum with an additive `WithKafka` overload and use the same broker-neutral value when constructing a factory:
+
+```C#
+NostifyConfig config = NostifyFactory
+    .WithCosmos(apiKey, dbName, endpoint)
+    .WithKafka(kafkaUrl, kafkaUserName, kafkaPassword, 2, maxMessageSize: 750_000);
+INostify nostify = config.Build();
+
+var factory = new EventFactory
+{
+    MaxMessageSize = nostify.MaxMessageSize
+};
+```
+
+When the maximum is omitted, Nostify records `1_000_000` and leaves Kafka's `MessageMaxBytes` override unset so librdkafka applies its authoritative default; this also clears a stale explicit override when the legacy URL overload is called again on the same configuration. A supplied `ProducerConfig.MessageMaxBytes` must be positive. Size validation serializes the full event exactly as publishing does and counts UTF-8 bytes; equality fails. For payloads where truncation is explicitly acceptable, call `TruncatePayload()`. It recursively considers payload strings largest-first and continues across additional strings when required, without splitting Unicode scalar values, until the complete event retains more than 1 KiB of headroom. If their combined reduction is insufficient, creation throws without mutating the original payload. `NoValidate()` disables both payload and message-size validation.
+
 When a command becomes an `Event` the text name of the command becomes the topic name published to Kafka, so for this example the event handler, `OnTestCreated` would subscribe to the `Create_Test` topic.
 
 #### NostifyKafkaTriggerEvent

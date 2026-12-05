@@ -19,6 +19,7 @@ public interface INostify
 | `KafkaProducer` | `IProducer<string, string>` | Alias for `BulkPublisher` |
 | `DefaultUserId` | `Guid` | Default user ID for events without explicit user |
 | `kafkaUrl` | `string` | Kafka broker connection URL |
+| `MaxMessageSize` | `int` | Broker-neutral strict maximum serialized event size in UTF-8 bytes; configured through `WithKafka`, with a default interface value of `1_000_000` for source-compatible external implementers |
 | `eventStoreContainerName` | `string` | Name of the container storing all events |
 | `Logger` | `ILogger?` | Optional structured logger. Set via `NostifyFactory.WithLogger()`. When non-null, used by internal retry logic and diagnostic output instead of `Console.WriteLine`. |
 | `DefaultRetryOptions` | `RetryOptions` | Default retry configuration applied by retry-enabled default event handlers and bulk command handlers when `allowRetry = true`. Configured via `NostifyFactory.WithCosmos(defaultRetryOptions)`. Defaults to `new RetryOptions()` (3 retries, 1 s exponential backoff, `RetryWhenNotFound = false`). |

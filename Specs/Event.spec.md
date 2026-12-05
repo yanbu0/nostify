@@ -121,6 +121,18 @@ Supplied enum values are validated against the enum's declared members before de
 
 **Returns:** `IEvent` - The current event for chaining; throws if validation fails
 
+### ValidateEventMessageSize
+
+```csharp
+public IEvent ValidateEventMessageSize(
+    int maxMessageSize,
+    bool truncateLargePayloadString = false)
+```
+
+Serializes the complete event with the same `JsonConvert.SerializeObject(event)` convention used by Kafka publishing and measures the resulting UTF-8 bytes. Validation is strict: the event must be smaller than `maxMessageSize`; equality throws `NostifyException`.
+
+When truncation is enabled, the payload is converted to a detached recursive JSON graph and strings are considered by descending UTF-8 byte size. The largest strings are emptied as needed; on the first string that can meet the target, the longest Unicode-scalar-safe prefix that leaves more than 1 KiB of headroom is retained. The payload is replaced only after the complete event succeeds. No-string and insufficient combined-reduction failures leave the original payload reference and content unchanged.
+
 ### ApplyTo
 
 ```csharp

@@ -83,4 +83,17 @@ public interface IEvent
     /// <returns>Returns the event for chaining.</returns>
     /// <typeparam name="T">The type of the aggregate to validate against.</typeparam>
     IEvent ValidatePayload<T>(bool throwErrorIfExtraProps = true) where T : class;
+
+    /// <summary>
+    /// Validates that the complete serialized event is strictly smaller than the specified UTF-8 byte limit.
+    /// </summary>
+    /// <remarks>
+    /// The compatibility default delegates to the shared extension implementation, so existing external
+    /// implementations are not required to add this member. Implementations may override it when needed.
+    /// </remarks>
+    /// <param name="maxMessageSize">The positive maximum serialized event size, in UTF-8 bytes.</param>
+    /// <param name="truncateLargePayloadString">Whether to truncate recursively nested payload strings, largest first, to retain one KiB of headroom.</param>
+    /// <returns>The same event instance for fluent chaining.</returns>
+    IEvent ValidateEventMessageSize(int maxMessageSize, bool truncateLargePayloadString = false)
+        => EventMessageSizeExtensions.ValidateEventMessageSize(this, maxMessageSize, truncateLargePayloadString);
 }

@@ -3,6 +3,7 @@ using System.Collections;
 using System.Threading.Tasks;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text;
 using Microsoft.Azure.Cosmos;
 using System.ComponentModel.DataAnnotations;
 using Newtonsoft.Json.Linq;
@@ -313,6 +314,147 @@ public class Event : IEvent
         }
 
         return this;
+    }
+
+    /// <inheritdoc />
+    public IEvent ValidateEventMessageSize(
+        int maxMessageSize,
+        bool truncateLargePayloadString = false)
+    {
+        if (maxMessageSize <= 0)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(maxMessageSize),
+                maxMessageSize,
+                "Maximum message size must be positive.");
+        }
+
+        int serializedSize = GetSerializedMessageSize();
+        if (serializedSize < maxMessageSize)
+        {
+            return this;
+        }
+
+        if (!truncateLargePayloadString)
+        {
+            throw CreateMessageSizeException(serializedSize, maxMessageSize);
+        }
+
+        // Work against a detached JSON graph and only replace the payload after the complete
+        // event satisfies the limit. This keeps failed truncation transactional for callers.
+        JToken? candidatePayload = payload is null
+            ? null
+            : JToken.FromObject(payload).DeepClone();
+        List<(JValue Token, string Original)> payloadStrings = candidatePayload is null
+            ? []
+            : candidatePayload
+                .SelectTokens("$..*")
+                .Prepend(candidatePayload)
+                .OfType<JValue>()
+                .Where(value => value.Type == JTokenType.String)
+                .Select(value => (Token: value, Original: value.Value<string>() ?? string.Empty))
+                .OrderByDescending(candidate => Encoding.UTF8.GetByteCount(candidate.Original))
+                .ToList();
+
+        if (payloadStrings.Count == 0)
+        {
+            throw new NostifyException(
+                $"Serialized event size {serializedSize} bytes is not smaller than the {maxMessageSize}-byte maximum, and its payload contains no string to truncate.");
+        }
+
+        // Strict validation plus 1 KiB of headroom means the resulting event may be at most
+        // maxMessageSize - 1025 bytes.
+        int targetSize = maxMessageSize - 1025;
+        object? originalPayload = payload;
+        try
+        {
+            payload = candidatePayload;
+
+            // Prove that all eligible strings together can provide enough reduction before
+            // selecting any successful result. The caller's payload remains untouched throughout.
+            foreach ((JValue token, _) in payloadStrings)
+            {
+                token.Value = string.Empty;
+            }
+
+            if (GetSerializedMessageSize() > targetSize)
+            {
+                throw new NostifyException(
+                    $"The payload strings cannot be truncated enough to make the serialized event at least 1 KiB smaller than the {maxMessageSize}-byte maximum.");
+            }
+
+            foreach ((JValue token, string original) in payloadStrings)
+            {
+                token.Value = original;
+            }
+
+            // Empty strings largest-first until the current string can satisfy the target, then
+            // retain its longest Unicode-scalar-safe prefix. Later (smaller) strings stay intact.
+            foreach ((JValue token, string original) in payloadStrings)
+            {
+                token.Value = string.Empty;
+                if (GetSerializedMessageSize() > targetSize)
+                {
+                    continue;
+                }
+
+                List<int> prefixLengths = [0];
+                int utf16Length = 0;
+                foreach (Rune rune in original.EnumerateRunes())
+                {
+                    utf16Length += rune.Utf16SequenceLength;
+                    prefixLengths.Add(utf16Length);
+                }
+
+                int low = 0;
+                int high = prefixLengths.Count - 1;
+                while (low < high)
+                {
+                    int midpoint = low + ((high - low + 1) / 2);
+                    token.Value = original[..prefixLengths[midpoint]];
+                    if (GetSerializedMessageSize() <= targetSize)
+                    {
+                        low = midpoint;
+                    }
+                    else
+                    {
+                        high = midpoint - 1;
+                    }
+                }
+
+                token.Value = original[..prefixLengths[low]];
+                if (GetSerializedMessageSize() <= targetSize)
+                {
+                    // payload already references the successful detached graph; do not restore it.
+                    return this;
+                }
+            }
+
+            throw new NostifyException(
+                $"The payload strings cannot be truncated enough to make the serialized event at least 1 KiB smaller than the {maxMessageSize}-byte maximum.");
+        }
+        catch
+        {
+            payload = originalPayload;
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// Gets the UTF-8 byte count produced by the same serializer invocation used for publishing.
+    /// </summary>
+    private int GetSerializedMessageSize()
+    {
+        return Encoding.UTF8.GetByteCount(JsonConvert.SerializeObject(this));
+    }
+
+    /// <summary>
+    /// Creates the standard strict-boundary validation exception.
+    /// </summary>
+    private static NostifyException CreateMessageSizeException(int serializedSize, int maxMessageSize)
+    {
+        return new NostifyException(
+            $"Serialized event size {serializedSize} bytes must be smaller than the {maxMessageSize}-byte maximum.");
     }
 
     /// <summary>

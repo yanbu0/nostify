@@ -15,6 +15,8 @@ public class EventFactory
 | Property | Type | Default | Description |
 |----------|------|---------|-------------|
 | `ValidatePayload` | `bool` | `true` | Gets or sets whether to validate the payload against the aggregate type |
+| `ValidateMaxMessageSize` | `bool` | `true` | Gets or sets whether to validate the complete serialized event message size |
+| `MaxMessageSize` | `int` | `1_000_000` | Strict broker-neutral maximum in UTF-8 bytes |
 
 ## Constructor
 
@@ -32,9 +34,15 @@ Initializes a new instance with validation enabled by default.
 public EventFactory NoValidate()
 ```
 
-Sets the factory to skip payload validation. Returns `this` for fluent chaining.
+Sets the factory to skip both payload and complete event message-size validation. Returns `this` for fluent chaining.
 
-**Returns:** The current `EventFactory` instance.
+### TruncatePayload
+
+```csharp
+public EventFactory TruncatePayload()
+```
+
+Enables recursive largest-string truncation when message-size validation fails. Successful truncation retains more than 1 KiB of headroom; failed truncation leaves the original payload unchanged. Returns `this` for fluent chaining.
 
 ### Create Overloads
 
@@ -95,7 +103,11 @@ public IEvent CreateNullPayloadEvent(EventType eventType, Guid aggregateRootId, 
 public IEvent CreateNullPayloadEvent(EventType eventType, string aggregateRootId, string userId, string partitionKey)
 ```
 
-Creates null-payload events without invoking payload validation. These methods do **not** mutate `ValidatePayload` on the factory instance.
+Creates null-payload events without invoking payload validation. Complete event message-size validation still runs when `ValidateMaxMessageSize` is enabled. These methods do **not** mutate the factory's validation settings.
+
+## Message-Size Validation
+
+Every Create path validates the complete event after any enabled payload validation. The event must serialize to fewer than `MaxMessageSize` UTF-8 bytes. The default of `1_000_000` matches librdkafka's `message.max.bytes` default. Set `MaxMessageSize` from the configured `INostify.MaxMessageSize` when an application uses a non-default broker limit.
 
 ## Payload Validation
 
