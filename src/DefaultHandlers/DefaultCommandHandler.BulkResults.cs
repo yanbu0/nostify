@@ -93,7 +93,7 @@ public static partial class DefaultCommandHandler
             }
 
             property.SetValue(item, partitionKey);
-            events.Add(new EventFactory().Create<T>(eventType, newId, item, userId, partitionKey));
+            events.Add(new EventFactory { MaxMessageSize = nostify.MaxMessageSize }.Create<T>(eventType, newId, item, userId, partitionKey));
         }
 
         return await nostify.BulkPersistEventsAsync(events, batchSize, retryOptions, publishErrorEvents);
@@ -147,7 +147,7 @@ public static partial class DefaultCommandHandler
                 throw new ArgumentException("Each object must have a valid 'id' property");
             }
 
-            events.Add(new EventFactory().Create<T>(eventType, aggregateRootId, item, userId, partitionKey));
+            events.Add(new EventFactory { MaxMessageSize = nostify.MaxMessageSize }.Create<T>(eventType, aggregateRootId, item, userId, partitionKey));
         }
 
         return await nostify.BulkPersistEventsAsync(events, batchSize, retryOptions, publishErrorEvents);
@@ -235,7 +235,7 @@ public static partial class DefaultCommandHandler
         List<IEvent> events = new(aggregateRootIds.Count);
         foreach (Guid aggregateRootId in aggregateRootIds)
         {
-            events.Add(new EventFactory().CreateNullPayloadEvent(eventType, aggregateRootId, userId, partitionKey));
+            events.Add(new EventFactory { MaxMessageSize = nostify.MaxMessageSize }.CreateNullPayloadEvent(eventType, aggregateRootId, userId, partitionKey));
         }
 
         return await nostify.BulkPersistEventsAsync(events, batchSize, retryOptions, publishErrorEvents);

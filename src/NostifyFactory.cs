@@ -68,6 +68,11 @@ public class NostifyConfig
     public ProducerConfig producerConfig = new ProducerConfig();
 
     /// <summary>
+    /// Gets or sets the maximum serialized event message size, in UTF-8 bytes.
+    /// </summary>
+    public int MaxMessageSize { get; set; } = NostifyFactory.DefaultMaxMessageSize;
+
+    /// <summary>
     /// If true, create database and Aggregate/Projection containers
     /// </summary>
     public bool createContainers { get; set; }
@@ -121,6 +126,11 @@ public class NostifyConfig
 ///</summary>
 public static class NostifyFactory
 {
+    /// <summary>
+    /// The librdkafka <c>message.max.bytes</c> default used when no producer override is configured.
+    /// </summary>
+    public const int DefaultMaxMessageSize = 1_000_000;
+
     private static readonly Action<ILogger, Exception?> LogLoggerConfigured =
         LoggerMessage.Define(
             LogLevel.Information,
@@ -237,15 +247,48 @@ public static class NostifyFactory
     }
 
     /// <summary>
+    /// Creates a new instance of Nostify using Kafka with an explicit maximum event message size.
+    /// </summary>
+    /// <param name="producerConfig">The Kafka producer configuration.</param>
+    /// <param name="maxMessageSize">The positive maximum serialized event size, in UTF-8 bytes.</param>
+    /// <returns>A Kafka-configured Nostify configuration.</returns>
+    public static NostifyConfig WithKafka(ProducerConfig producerConfig, int maxMessageSize)
+    {
+        NostifyConfig config = new NostifyConfig();
+        return config.WithKafka(producerConfig, maxMessageSize);
+    }
+
+    /// <summary>
     /// Creates a new instance of Nostify using Kafka.
     /// </summary>
     public static NostifyConfig WithKafka(this NostifyConfig config, ProducerConfig producerConfig)
     {
         ArgumentNullException.ThrowIfNull(producerConfig);
         ArgumentException.ThrowIfNullOrWhiteSpace(producerConfig.BootstrapServers);
+        if (producerConfig.MessageMaxBytes is int messageMaxBytes)
+        {
+            ValidateMaxMessageSize(messageMaxBytes);
+        }
 
         config.producerConfig = producerConfig;
         config.kafkaUrl = producerConfig.BootstrapServers;
+        config.MaxMessageSize = producerConfig.MessageMaxBytes ?? DefaultMaxMessageSize;
+        return config;
+    }
+
+    /// <summary>
+    /// Adds Kafka configuration with an explicit maximum event message size.
+    /// </summary>
+    /// <param name="config">The Nostify configuration to update.</param>
+    /// <param name="producerConfig">The Kafka producer configuration.</param>
+    /// <param name="maxMessageSize">The positive maximum serialized event size, in UTF-8 bytes.</param>
+    /// <returns>The updated Nostify configuration.</returns>
+    public static NostifyConfig WithKafka(this NostifyConfig config, ProducerConfig producerConfig, int maxMessageSize)
+    {
+        ValidateMaxMessageSize(maxMessageSize);
+        config.WithKafka(producerConfig);
+        config.producerConfig.MessageMaxBytes = maxMessageSize;
+        config.MaxMessageSize = maxMessageSize;
         return config;
     }
 
@@ -256,6 +299,21 @@ public static class NostifyFactory
     {
         NostifyConfig config = new NostifyConfig();
         return config.WithKafka(kafkaUrl, kafkaUserName, kafkaPassword, kafkaTopicAutoCreatePartitions);
+    }
+
+    /// <summary>
+    /// Creates a new instance of Nostify using Kafka with an explicit maximum event message size.
+    /// </summary>
+    /// <param name="kafkaUrl">The Kafka bootstrap server URL.</param>
+    /// <param name="kafkaUserName">The optional Kafka username.</param>
+    /// <param name="kafkaPassword">The optional Kafka password.</param>
+    /// <param name="kafkaTopicAutoCreatePartitions">The partition count used for automatically created topics.</param>
+    /// <param name="maxMessageSize">The positive maximum serialized event size, in UTF-8 bytes.</param>
+    /// <returns>A Kafka-configured Nostify configuration.</returns>
+    public static NostifyConfig WithKafka(string kafkaUrl, string? kafkaUserName, string? kafkaPassword, int kafkaTopicAutoCreatePartitions, int maxMessageSize)
+    {
+        NostifyConfig config = new NostifyConfig();
+        return config.WithKafka(kafkaUrl, kafkaUserName, kafkaPassword, kafkaTopicAutoCreatePartitions, maxMessageSize);
     }
 
     /// <summary>
@@ -270,6 +328,9 @@ public static class NostifyFactory
         config.kafkaUrl = kafkaUrl;
         config.kafkaUserName = kafkaUserName;
         config.kafkaPassword = kafkaPassword;
+        // The legacy overload means "use Kafka's default" even when this configuration was
+        // previously assigned an explicit override by another fluent call.
+        config.producerConfig.MessageMaxBytes = null;
         config.producerConfig.BootstrapServers = kafkaUrl;
         config.producerConfig.ClientId = $"Nostify-{config.cosmosDbName}-{Guid.NewGuid()}";
 
@@ -283,6 +344,26 @@ public static class NostifyFactory
             config.producerConfig.ApiVersionRequest = true;
         }
 
+        config.MaxMessageSize = DefaultMaxMessageSize;
+        return config;
+    }
+
+    /// <summary>
+    /// Adds Kafka configuration with an explicit maximum event message size.
+    /// </summary>
+    /// <param name="config">The Nostify configuration to update.</param>
+    /// <param name="kafkaUrl">The Kafka bootstrap server URL.</param>
+    /// <param name="kafkaUserName">The optional Kafka username.</param>
+    /// <param name="kafkaPassword">The optional Kafka password.</param>
+    /// <param name="kafkaTopicAutoCreatePartitions">The partition count used for automatically created topics.</param>
+    /// <param name="maxMessageSize">The positive maximum serialized event size, in UTF-8 bytes.</param>
+    /// <returns>The updated Nostify configuration.</returns>
+    public static NostifyConfig WithKafka(this NostifyConfig config, string kafkaUrl, string? kafkaUserName, string? kafkaPassword, int kafkaTopicAutoCreatePartitions, int maxMessageSize)
+    {
+        ValidateMaxMessageSize(maxMessageSize);
+        config.WithKafka(kafkaUrl, kafkaUserName, kafkaPassword, kafkaTopicAutoCreatePartitions);
+        config.producerConfig.MessageMaxBytes = maxMessageSize;
+        config.MaxMessageSize = maxMessageSize;
         return config;
     }
 
@@ -441,8 +522,17 @@ public static class NostifyFactory
             HttpClientFactory,
             config.logger,
             baseConsumerConfig,
-            config.DefaultRetryOptions
+            config.DefaultRetryOptions,
+            config.MaxMessageSize
         );
+    }
+
+    private static void ValidateMaxMessageSize(int maxMessageSize)
+    {
+        if (maxMessageSize <= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(maxMessageSize), maxMessageSize, "Maximum message size must be positive.");
+        }
     }
 
     private static string RequireConfigurationValue(string? value, string propertyName, string configurationMethod)

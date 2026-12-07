@@ -26,6 +26,7 @@ public class BulkPersistEventsAsyncTests
     public BulkPersistEventsAsyncTests()
     {
         _mockNostify = new Mock<INostify>();
+        _mockNostify.Setup(n => n.MaxMessageSize).Returns(NostifyFactory.DefaultMaxMessageSize);
         _mockNostify
             .Setup(n => n.HandleUndeliverableAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<IEvent>()))
             .Returns(Task.CompletedTask);

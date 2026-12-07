@@ -31,6 +31,8 @@ public class Nostify : INostify, IDisposable
     /// <inheritdoc />
     public string KafkaUrl { get; }
     /// <inheritdoc />
+    public int MaxMessageSize { get; }
+    /// <inheritdoc />
     public IProducer<string, string> KafkaProducer => RequireKafkaProducer();
     /// <inheritdoc />
     public IProjectionInitializer ProjectionInitializer { get; } = new ProjectionInitializer();
@@ -106,12 +108,13 @@ public class Nostify : INostify, IDisposable
     {
     }
 
-    internal Nostify(NostifyCosmosClient repository, string defaultPartitionKeyPath, Guid defaultTenantId, string kafkaUrl, IProducer<string, string>? kafkaProducer, IHttpClientFactory? httpClientFactory, ILogger? logger = null, ConsumerConfig? baseConsumerConfig = null, RetryOptions? defaultRetryOptions = null)
+    internal Nostify(NostifyCosmosClient repository, string defaultPartitionKeyPath, Guid defaultTenantId, string kafkaUrl, IProducer<string, string>? kafkaProducer, IHttpClientFactory? httpClientFactory, ILogger? logger = null, ConsumerConfig? baseConsumerConfig = null, RetryOptions? defaultRetryOptions = null, int maxMessageSize = NostifyFactory.DefaultMaxMessageSize)
     {
         Repository = repository;
         DefaultPartitionKeyPath = defaultPartitionKeyPath;
         DefaultTenantId = defaultTenantId;
         KafkaUrl = kafkaUrl;
+        MaxMessageSize = maxMessageSize;
         _kafkaProducer = kafkaProducer;
         HttpClientFactory = httpClientFactory;
         Logger = logger;
@@ -128,6 +131,7 @@ public class Nostify : INostify, IDisposable
         DefaultPartitionKeyPath = defaultPartitionKeyPath;
         DefaultTenantId = defaultTenantId;
         KafkaUrl = kafkaUrl;
+        MaxMessageSize = NostifyFactory.DefaultMaxMessageSize;
         HttpClientFactory = httpClientFactory;
 
         // Build producer instance

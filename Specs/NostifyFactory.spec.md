@@ -93,6 +93,10 @@ var defaultJsonSettings = new JsonSerializerSettings
 
 ### Kafka Producer Configuration
 
+`NostifyFactory.DefaultMaxMessageSize` is `1_000_000`, matching librdkafka's documented `message.max.bytes` default. Existing `WithKafka` overload signatures remain unchanged. Additive overloads accept an explicit `maxMessageSize`; they store the value on `NostifyConfig.MaxMessageSize`, set `ProducerConfig.MessageMaxBytes`, and propagate it to `INostify.MaxMessageSize`. When omitted, Nostify records `1_000_000` but leaves `ProducerConfig.MessageMaxBytes` unset so librdkafka applies its own authoritative default. Reapplying the omitted-maximum URL overload clears any stale explicit producer override. A supplied `ProducerConfig.MessageMaxBytes` is adopted only when positive; zero and negative values throw `ArgumentOutOfRangeException`.
+
+The maximum must be positive. Complete event validation uses strict `<` semantics, so an event exactly equal to the configured maximum is rejected.
+
 ```csharp
 var producerConfig = new ProducerConfig
 {

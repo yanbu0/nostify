@@ -34,6 +34,15 @@ public interface INostify
     string KafkaUrl { get; }
 
     /// <summary>
+    /// Gets the maximum serialized event message size, in UTF-8 bytes.
+    /// </summary>
+    /// <remarks>
+    /// The default preserves source compatibility for external implementations created before
+    /// configurable message-size validation was introduced.
+    /// </remarks>
+    int MaxMessageSize => NostifyFactory.DefaultMaxMessageSize;
+
+    /// <summary>
     /// Gets the optional factory used to create HTTP clients for projection initialization.
     /// </summary>
     /// <remarks>

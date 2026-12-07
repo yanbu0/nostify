@@ -7,7 +7,7 @@ namespace nostify.Tests;
 /// </summary>
 public sealed class ReleaseVersionTests
 {
-    private const string ExpectedVersion = "5.5.0";
+    private const string ExpectedVersion = "5.6.0";
     private static readonly string RepositoryRoot = FindRepositoryRoot();
 
     public static TheoryData<string> TemplateProjectPaths => new()
@@ -62,6 +62,23 @@ public sealed class ReleaseVersionTests
 
         // Assert
         Assert.Equal(ExpectedVersion, (string?)packageReference.Attribute("Version"));
+    }
+
+    [Theory]
+    [InlineData("nostify.csproj")]
+    [MemberData(nameof(TemplateProjectPaths))]
+    public void Project_DoesNotReferenceLegacyMvcPackage(string relativePath)
+    {
+        // Arrange
+        XDocument project = LoadProject(relativePath);
+
+        // Assert
+        Assert.DoesNotContain(
+            project.Descendants("PackageReference"),
+            element => string.Equals(
+                (string?)element.Attribute("Include"),
+                "Microsoft.AspNetCore.Mvc",
+                StringComparison.OrdinalIgnoreCase));
     }
 
     [Fact]
