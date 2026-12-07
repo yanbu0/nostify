@@ -81,6 +81,10 @@
  
 ### Updates
   
+- 5.6.0
+    - **Configurable Kafka Message Limits**: Additive `WithKafka` overloads accept an optional maximum event-message size. Nostify persists the broker-neutral value as `MaxMessageSize`; when omitted, it records the verified librdkafka default of `1_000_000` bytes without overriding Kafka's authoritative setting.
+    - **Complete-Event Size Validation**: `Event.ValidateEventMessageSize(...)` measures the complete Kafka-format JSON event in UTF-8 bytes and requires it to be strictly smaller than the configured maximum. `EventFactory` applies this validation to every creation path by default, while `NoValidate()` disables both payload and message-size validation.
+    - **Safe Opt-In Payload Truncation**: `EventFactory.TruncatePayload()` recursively processes the largest payload strings as needed, preserving Unicode scalar boundaries and leaving more than 1,024 bytes below the maximum. It throws without mutating the original payload when the event cannot be made small enough.
 - 5.5.0
     - **Event-Aware Current-State Rebuilds**: `RebuildCurrentStateContainerAsync` can restrict replay to selected event types, and durable aggregate rebuilds automatically process only event types handled by the aggregate being rebuilt.
     - **Compatible Legacy Event Filtering**: Event-type queries prefer canonical `eventType.name` metadata while falling back to legacy `command.name` only when canonical metadata is absent or null.
@@ -601,9 +605,18 @@ var factory = new EventFactory
 {
     MaxMessageSize = nostify.MaxMessageSize
 };
+
+// Opt in only when truncating payload strings is acceptable for this workflow.
+IEvent bounded = factory.TruncatePayload().Create<TestAggregate>(
+    new Import_Test(),
+    newId,
+    importedPayload);
+
+// Existing Event instances can also be checked explicitly without truncation.
+bounded.ValidateEventMessageSize(nostify.MaxMessageSize);
 ```
 
-When the maximum is omitted, Nostify records `1_000_000` and leaves Kafka's `MessageMaxBytes` override unset so librdkafka applies its authoritative default; this also clears a stale explicit override when the legacy URL overload is called again on the same configuration. A supplied `ProducerConfig.MessageMaxBytes` must be positive. Size validation serializes the full event exactly as publishing does and counts UTF-8 bytes; equality fails. For payloads where truncation is explicitly acceptable, call `TruncatePayload()`. It recursively considers payload strings largest-first and continues across additional strings when required, without splitting Unicode scalar values, until the complete event retains more than 1 KiB of headroom. If their combined reduction is insufficient, creation throws without mutating the original payload. `NoValidate()` disables both payload and message-size validation.
+When the maximum is omitted, Nostify records `1_000_000` and leaves Kafka's `MessageMaxBytes` override unset so librdkafka applies its authoritative default; this also clears a stale explicit override when the legacy URL overload is called again on the same configuration. A supplied `ProducerConfig.MessageMaxBytes` must be positive. `ValidateEventMessageSize(...)` serializes the full event exactly as publishing does and counts UTF-8 bytes; equality fails. For payloads where truncation is explicitly acceptable, call `TruncatePayload()`. It recursively considers payload strings largest-first and continues across additional strings when required, without splitting Unicode scalar values, until the complete event retains more than 1,024 bytes of headroom. If their combined reduction is insufficient, creation throws without mutating the original payload. `NoValidate()` disables both payload and message-size validation.
 
 When a command becomes an `Event` the text name of the command becomes the topic name published to Kafka, so for this example the event handler, `OnTestCreated` would subscribe to the `Create_Test` topic.
 
