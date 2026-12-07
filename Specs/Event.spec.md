@@ -91,7 +91,9 @@ For JSON deserialization from Cosmos DB.
 public bool PayloadHasProperty(string propertyName)
 ```
 
-Checks if the payload contains a specific property.
+Checks if the payload contains a specific property using a case-sensitive name. JSON-object payloads,
+including payloads replaced by successful size truncation, are checked by their JSON property names;
+other payloads are checked by their CLR property names. A property is present even when its value is null.
 
 | Parameter | Type | Description |
 |-----------|------|-------------|

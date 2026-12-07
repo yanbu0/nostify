@@ -103,6 +103,23 @@ public class MaxEventMessageSizeTests
     }
 
     [Fact]
+    public void PayloadHasProperty_AfterTruncation_UsesJsonObjectProperties()
+    {
+        var @event = CreateEvent(new { text = new string('x', 5_000), flag = true, optional = (string?)null });
+
+        Assert.True(@event.PayloadHasProperty("flag"));
+        @event.ValidateEventMessageSize(3_000, truncateLargePayloadString: true);
+
+        Assert.IsType<JObject>(@event.payload);
+        Assert.True(@event.PayloadHasProperty("text"));
+        Assert.True(@event.PayloadHasProperty("flag"));
+        Assert.True(@event.PayloadHasProperty("optional"));
+        Assert.False(@event.PayloadHasProperty("Flag"));
+        Assert.False(@event.PayloadHasProperty("missing"));
+        Assert.False(@event.PayloadHasProperty("Count"));
+    }
+
+    [Fact]
     public void ValidateEventMessageSize_WithTruncation_TruncatesMultipleLargestStringsUntilTargetIsMet()
     {
         var originalPayload = new MutablePayload

@@ -253,7 +253,9 @@ public class Event : IEvent
     /// <inheritdoc />
     public bool PayloadHasProperty(string propertyName)
     {
-        return payload?.GetType().GetProperty(propertyName) != null;
+        return payload is JObject jsonPayload
+            ? jsonPayload.Property(propertyName, StringComparison.Ordinal) != null
+            : payload?.GetType().GetProperty(propertyName) != null;
     }
 
     /// <inheritdoc />
