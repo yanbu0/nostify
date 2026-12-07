@@ -64,6 +64,23 @@ public sealed class ReleaseVersionTests
         Assert.Equal(ExpectedVersion, (string?)packageReference.Attribute("Version"));
     }
 
+    [Theory]
+    [InlineData("nostify.csproj")]
+    [MemberData(nameof(TemplateProjectPaths))]
+    public void Project_DoesNotReferenceLegacyMvcPackage(string relativePath)
+    {
+        // Arrange
+        XDocument project = LoadProject(relativePath);
+
+        // Assert
+        Assert.DoesNotContain(
+            project.Descendants("PackageReference"),
+            element => string.Equals(
+                (string?)element.Attribute("Include"),
+                "Microsoft.AspNetCore.Mvc",
+                StringComparison.OrdinalIgnoreCase));
+    }
+
     [Fact]
     public void PackageProject_ExcludesGeneratedTemplateArtifacts()
     {
