@@ -138,7 +138,11 @@ public class EventFactory
     private IEvent Validate<T>(Event evt) where T : class
     {
         IEvent validatedEvent = ValidatePayload ? evt.ValidatePayload<T>() : evt;
-        return ValidateMessageSize(validatedEvent);
+        object? validatedPayload = validatedEvent.payload;
+        IEvent sizedEvent = ValidateMessageSize(validatedEvent);
+        return ValidatePayload && !ReferenceEquals(validatedPayload, sizedEvent.payload)
+            ? sizedEvent.ValidatePayload<T>()
+            : sizedEvent;
     }
 
     /// <summary>
