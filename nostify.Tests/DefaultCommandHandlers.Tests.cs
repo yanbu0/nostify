@@ -29,6 +29,7 @@ public class DefaultCommandHandlersTests
     public DefaultCommandHandlersTests()
     {
         _mockNostify = new Mock<INostify>();
+        _mockNostify.Setup(n => n.MaxMessageSize).Returns(NostifyFactory.DefaultMaxMessageSize);
         _mockNostify
             .Setup(n => n.HandleUndeliverableAsync(
                 It.IsAny<string>(), It.IsAny<string>(), It.IsAny<IEvent>()))
@@ -245,6 +246,70 @@ public class DefaultCommandHandlersTests
     #endregion
 
     #region Single-event handlers use PersistEventAsync(IEvent)
+
+    [Theory]
+    [InlineData("patch")]
+    [InlineData("post")]
+    [InlineData("delete")]
+    [InlineData("bulk-create")]
+    [InlineData("bulk-update")]
+    [InlineData("bulk-delete")]
+    public async Task CommandHandlers_ConfiguredSmallMessageLimit_RejectBeforePersistence(string handler)
+    {
+        _mockNostify.Setup(n => n.MaxMessageSize).Returns(100);
+
+        await Assert.ThrowsAsync<NostifyException>(() => InvokeSizeTestHandler(handler, "value"));
+
+        _mockNostify.Verify(n => n.PersistEventAsync(It.IsAny<IEvent>()), Times.Never);
+        _mockNostify.Verify(n => n.BulkPersistEventsAsync(
+            It.IsAny<List<IEvent>>(), It.IsAny<int?>(), It.IsAny<RetryOptions?>(), It.IsAny<bool>()), Times.Never);
+    }
+
+    [Theory]
+    [InlineData("patch")]
+    [InlineData("post")]
+    [InlineData("bulk-create")]
+    [InlineData("bulk-update")]
+    public async Task CommandHandlers_ConfiguredLargeMessageLimit_PersistAboveDefault(string handler)
+    {
+        _mockNostify.Setup(n => n.MaxMessageSize).Returns(2_000_000);
+
+        await InvokeSizeTestHandler(handler, new string('x', 1_000_000));
+
+        if (handler.StartsWith("bulk-", StringComparison.Ordinal))
+        {
+            _mockNostify.Verify(n => n.BulkPersistEventsAsync(
+                It.IsAny<List<IEvent>>(), It.IsAny<int?>(), It.IsAny<RetryOptions?>(), It.IsAny<bool>()), Times.Once);
+        }
+        else
+        {
+            _mockNostify.Verify(n => n.PersistEventAsync(It.IsAny<IEvent>()), Times.Once);
+        }
+    }
+
+    private Task InvokeSizeTestHandler(string handler, string name)
+    {
+        var id = Guid.NewGuid();
+        var command = new NostifyCommand("SizeTest");
+        return handler switch
+        {
+            "patch" => DefaultCommandHandler.HandlePatchAsync<TestAggregate>(
+                _mockNostify.Object, command, new { name }, id),
+            "post" => DefaultCommandHandler.HandlePostAsync<TestAggregate>(
+                _mockNostify.Object, command, JObject.FromObject(new { name })),
+            "delete" => DefaultCommandHandler.HandleDeleteAsync<TestAggregate>(_mockNostify.Object, command, id),
+            "bulk-create" => DefaultCommandHandler.GetBulkCreateResultsAsync(
+                _mockNostify.Object, command, new List<TestAggregate> { new() { name = name } },
+                default, default, 100, retryOptions: null),
+            "bulk-update" => DefaultCommandHandler.GetBulkUpdateResultsAsync<TestAggregate>(
+                _mockNostify.Object, command,
+                CreateRequestWithRawBody(JsonConvert.SerializeObject(new[] { new { id, name } })),
+                default, default, 100, retryOptions: null),
+            "bulk-delete" => DefaultCommandHandler.GetBulkDeleteResultsAsync<TestAggregate>(
+                _mockNostify.Object, command, new List<Guid> { id }, default, default, 100, retryOptions: null),
+            _ => throw new ArgumentOutOfRangeException(nameof(handler))
+        };
+    }
 
     [Fact]
     public async Task HandlePatchAsync_WithOnlyChangedProperties_PersistsPartialPayloadAndLeavesOmittedPropertiesUnchanged()

@@ -55,7 +55,7 @@ public static partial class DefaultCommandHandler
     public async static Task<Guid> HandlePatchAsync<T>(INostify nostify, EventType eventType, object patchObj, Guid aggregateRootId, Guid userId = default, Guid partitionKey = default) where T : class, IAggregate
     {
         // Create and persist the event using the EventFactory, with validation enabled
-        IEvent pe = new EventFactory().Create<T>(eventType, aggregateRootId, patchObj, userId, partitionKey);
+        IEvent pe = new EventFactory { MaxMessageSize = nostify.MaxMessageSize }.Create<T>(eventType, aggregateRootId, patchObj, userId, partitionKey);
         await nostify.PersistEventAsync(pe);
 
         return aggregateRootId;
@@ -101,7 +101,7 @@ public static partial class DefaultCommandHandler
         dynamicPostObj[partitionKeyName] = partitionKey;
 
         // Create and persist the event using the EventFactory, with validation enabled
-        IEvent pe = new EventFactory().Create<T>(eventType, aggRootId, dynamicPostObj, userId, partitionKey);
+        IEvent pe = new EventFactory { MaxMessageSize = nostify.MaxMessageSize }.Create<T>(eventType, aggRootId, dynamicPostObj, userId, partitionKey);
         await nostify.PersistEventAsync(pe);
 
         return aggRootId;
@@ -147,7 +147,7 @@ public static partial class DefaultCommandHandler
     public async static Task<Guid> HandleDeleteAsync<T>(INostify nostify, EventType eventType, Guid aggregateRootId, Guid userId = default, Guid partitionKey = default) where T : class, IAggregate
     {
         // Create and persist the event using the EventFactory
-        IEvent pe = new EventFactory().CreateNullPayloadEvent(eventType, aggregateRootId, userId, partitionKey);
+        IEvent pe = new EventFactory { MaxMessageSize = nostify.MaxMessageSize }.CreateNullPayloadEvent(eventType, aggregateRootId, userId, partitionKey);
         await nostify.PersistEventAsync(pe);
 
         return aggregateRootId;
